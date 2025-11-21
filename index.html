@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Cat vs Dog - Final Fix</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Fredoka+One&family=Noto+Sans+TC:wght@900&display=swap');
+        
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #87CEEB;
+            font-family: 'Noto Sans TC', sans-serif;
+            touch-action: none; /* 關鍵：防止手機滑動畫面 */
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100vh;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: pointer; /* 強制顯示手指游標 */
+            touch-action: none;
+        }
+
+        .ui-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none; /* 讓點擊穿透 UI 層 */
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding-bottom: env(safe-area-inset-bottom);
+        }
+
+        /* 頂部欄位內的元素可以點擊，但空白處穿透 */
+        .top-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            padding: 15px;
+            pointer-events: none; 
+            width: 100%;
+            box-sizing: border-box;
+        }
+        
+        .top-bar > * {
+            pointer-events: auto; /* 恢復子元素點擊 */
+        }
+
+        .health-bar-container {
+            width: 30vw;
+            max-width: 160px;
+            background: #333;
+            border: 3px solid white;
+            border-radius: 15px;
+            height: 20px;
+            position: relative;
+            overflow: hidden;
+            box-shadow: 0 4px 0 rgba(0,0,0,0.2);
+        }
+
+        .health-bar-fill {
+            height: 100%;
+            transition: width 0.3s cubic-bezier(0.4, 2, 0.6, 1);
+        }
+
+        .wind-indicator {
+            background: rgba(255,255,255,0.9);
+            padding: 8px 16px;
+            border-radius: 25px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            border: 4px solid #444;
+            min-width: 80px;
+            box-shadow: 0 6px 0 rgba(0,0,0,0.2);
+            transform: translateY(-5px);
+        }
+
+        .power-ups {
+            display: flex;
+            gap: 10px;
+            margin-top: 10px;
+        }
+
+        .btn-power {
+            width: 45px;
+            height: 45px;
+            border-radius: 50%;
+            border: 3px solid white;
+            background: #fbbf24;
+            font-size: 22px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            box-shadow: 0 4px 0 rgba(0,0,0,0.2);
+            position: relative;
+            transition: transform 0.1s;
+        }
+        
+        .btn-power:active { transform: scale(0.9) translateY(4px); box-shadow: 0 0 0 rgba(0,0,0,0.2); }
+        .btn-power.disabled { filter: grayscale(100%); opacity: 0.6; }
+        .btn-power .badge {
+            position: absolute;
+            bottom: -5px;
+            right: -5px;
+            background: #ef4444;
+            color: white;
+            font-size: 12px;
+            font-weight: 900;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border: 2px solid white;
+        }
+
+        .modal {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.85);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 100; /* 最高層級 */
+            pointer-events: auto;
+            backdrop-filter: blur(8px);
+        }
+        .hidden { display: none !important; }
+        
+        .game-title {
+            font-family: 'Fredoka One', cursive;
+            background: linear-gradient(to bottom, #60a5fa, #2563eb);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            filter: drop-shadow(3px 3px 0px white) drop-shadow(0px 0px 2px white);
+            font-size: clamp(2.5rem, 10vw, 3.5rem);
+            white-space: nowrap;
+            line-height: 1.2;
+            padding: 10px 0;
+        }
+
+        .win-title {
+            font-family: 'Noto Sans TC', sans-serif;
+            font-weight: 900;
+            color: #4ade80;
+            background: linear-gradient(to bottom, #4ade80, #16a34a);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            filter: drop-shadow(3px 3px 0px white) drop-shadow(0px 0px 2px white);
+            font-size: clamp(2.5rem, 12vw, 3.5rem);
+            white-space: nowrap;
+            line-height: 1.2;
+        }
+
+        .lose-title {
+            font-family: 'Noto Sans TC', sans-serif;
+            font-weight: 900;
+            color: #f87171;
+            background: linear-gradient(to bottom, #f87171, #dc2626);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            filter: drop-shadow(3px 3px 0px white) drop-shadow(0px 0px 2px white);
+            font-size: clamp(2.5rem, 12vw, 3.5rem);
+            white-space: nowrap;
+            line-height: 1.2;
+        }
+
+        .instruction-box {
+            background: #f0f9ff;
+            border: 2px solid #bfdbfe;
+            border-radius: 20px;
+            padding: 20px;
+            margin-bottom: 20px;
+        }
+
+        .turn-indicator {
+            position: absolute;
+            top: 25%;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #fff;
+            color: #333;
+            padding: 12px 40px;
+            border-radius: 50px;
+            font-weight: 900;
+            opacity: 0;
+            transition: opacity 0.3s;
+            font-size: 1.8rem;
+            pointer-events: none;
+            border: 5px solid #fbbf24;
+            white-space: nowrap;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.3);
+            text-shadow: 1px 1px 0 #ddd;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <canvas id="gameCanvas"></canvas>
+
+    <div class="ui-overlay">
+        <div class="top-bar">
+            <div class="flex items-center gap-2">
+                <div class="bg-white rounded-full p-1 border-4 border-orange-400 w-12 h-12 flex items-center justify-center shadow-md z-10">
+                    <span class="text-3xl">🐱</span>
+                </div>
+                <div class="flex flex-col gap-2">
+                     <div class="bg-white/80 px-3 py-1 rounded-r-lg -ml-4 pl-5 font-black text-orange-600 text-sm">YOU</div>
+                     <div class="health-bar-container">
+                        <div id="hp-cat" class="health-bar-fill bg-gradient-to-r from-green-400 to-green-600" style="width: 100%;"></div>
+                    </div>
+                    <div class="power-ups" id="cat-powers">
+                        <button class="btn-power" id="btn-double">⚡ <span class="badge">x2</span></button>
+                        <button class="btn-power" id="btn-bomb">💣 <span class="badge">x1</span></button>
+                        <button class="btn-power" id="btn-heal">❤️ <span class="badge">x1</span></button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="wind-indicator">
+                <div class="text-[10px] text-gray-500 font-black uppercase tracking-widest">WIND</div>
+                <div class="flex items-center gap-2 mt-1">
+                    <span class="text-2xl" id="wind-arrow">➡️</span>
+                    <span class="text-2xl font-black text-gray-800" id="wind-value">0</span>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 flex-row-reverse">
+                 <div class="bg-white rounded-full p-1 border-4 border-yellow-700 w-12 h-12 flex items-center justify-center shadow-md z-10">
+                    <span class="text-3xl">🐶</span>
+                </div>
+                <div class="flex flex-col items-end gap-2">
+                    <div class="bg-white/80 px-3 py-1 rounded-l-lg -mr-4 pr-5 font-black text-yellow-800 text-sm">CPU</div>
+                    <div class="health-bar-container">
+                        <div id="hp-dog" class="health-bar-fill bg-gradient-to-r from-green-400 to-green-600" style="width: 100%;"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="turn-msg" class="turn-indicator">輪到你了！</div>
+    </div>
+
+    <!-- Unified Modal Screen -->
+    <div id="modal-screen" class="modal">
+        <div class="bg-white p-8 rounded-[40px] shadow-2xl text-center max-w-sm border-[6px] border-blue-400 w-[90%] transform transition-all relative overflow-hidden">
+            <div class="absolute -top-12 -left-12 w-40 h-40 bg-yellow-200 rounded-full opacity-30 pointer-events-none"></div>
+            <div class="absolute -bottom-12 -right-12 w-48 h-48 bg-blue-200 rounded-full opacity-30 pointer-events-none"></div>
+            <div id="modal-header" class="relative z-10 flex flex-col items-center mb-6">
+                <h1 id="modal-title" class="game-title">Cat vs Dog</h1>
+            </div>
+            <div id="modal-content" class="relative z-10"></div>
+            <button id="modal-btn" class="relative z-10 w-full bg-gradient-to-b from-yellow-300 to-yellow-500 hover:from-yellow-400 hover:to-yellow-600 text-yellow-900 border-b-8 border-yellow-700 font-black py-4 rounded-2xl text-2xl shadow-xl transition active:border-b-0 active:translate-y-2 mt-4 tracking-wider cursor-pointer pointer-events-auto">
+                開始戰鬥
+            </button>
+        </div>
+    </div>
+</div>
+
+<script>
+/**
+ * Game Config
+ */
+const GRAVITY = 0.65;     
+const CHARGE_SPEED = 0.8; 
+const WALL_WIDTH = 24;
+const FIXED_ANGLE = -Math.PI / 3; 
+
+/**
+ * SVG Assets
+ */
+const catSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><path d="M40 60 L60 10 L90 50 Z" fill="#FFB74D" stroke="#E65100" stroke-width="5" stroke-linejoin="round"/><path d="M160 60 L140 10 L110 50 Z" fill="#FFB74D" stroke="#E65100" stroke-width="5" stroke-linejoin="round"/><ellipse cx="100" cy="110" rx="75" ry="65" fill="#FFCC80" stroke="#E65100" stroke-width="5"/><path d="M100 55 L90 75 L110 75 Z" fill="#FFF3E0" /><circle cx="70" cy="100" r="12" fill="#3E2723"/><circle cx="130" cy="100" r="12" fill="#3E2723"/><circle cx="74" cy="96" r="4" fill="#FFFFFF"/><circle cx="134" cy="96" r="4" fill="#FFFFFF"/><path d="M95 120 L105 120 L100 128 Z" fill="#F48FB1"/><path d="M100 128 Q90 140 80 130" fill="none" stroke="#E65100" stroke-width="4" stroke-linecap="round"/><path d="M100 128 Q110 140 120 130" fill="none" stroke="#E65100" stroke-width="4" stroke-linecap="round"/><line x1="40" y1="110" x2="10" y2="100" stroke="#E65100" stroke-width="3" stroke-linecap="round"/><line x1="40" y1="120" x2="10" y2="125" stroke="#E65100" stroke-width="3" stroke-linecap="round"/><line x1="160" y1="110" x2="190" y2="100" stroke="#E65100" stroke-width="3" stroke-linecap="round"/><line x1="160" y1="120" x2="190" y2="125" stroke="#E65100" stroke-width="3" stroke-linecap="round"/></svg>`;
+const catHurtSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><path d="M40 60 L60 10 L90 50 Z" fill="#FFB74D" stroke="#E65100" stroke-width="5" stroke-linejoin="round"/><path d="M160 60 L140 10 L110 50 Z" fill="#FFB74D" stroke="#E65100" stroke-width="5" stroke-linejoin="round"/><ellipse cx="100" cy="110" rx="75" ry="65" fill="#FFCC80" stroke="#E65100" stroke-width="5"/><path d="M100 55 L90 75 L110 75 Z" fill="#FFF3E0" /><line x1="60" y1="90" x2="80" y2="110" stroke="#3E2723" stroke-width="5" stroke-linecap="round"/><line x1="80" y1="90" x2="60" y2="110" stroke="#3E2723" stroke-width="5" stroke-linecap="round"/><line x1="120" y1="90" x2="140" y2="110" stroke="#3E2723" stroke-width="5" stroke-linecap="round"/><line x1="140" y1="90" x2="120" y2="110" stroke="#3E2723" stroke-width="5" stroke-linecap="round"/><path d="M80 135 Q100 125 120 135" fill="none" stroke="#E65100" stroke-width="4" stroke-linecap="round"/><rect x="70" y="30" width="60" height="20" rx="5" fill="#E0E0E0" stroke="#BDBDBD" stroke-width="2" transform="rotate(-10 100 40)"/><line x1="95" y1="35" x2="105" y2="45" stroke="#BDBDBD" stroke-width="2" transform="rotate(-10 100 40)"/><line x1="105" y1="35" x2="95" y2="45" stroke="#BDBDBD" stroke-width="2" transform="rotate(-10 100 40)"/></svg>`;
+const dogSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><path d="M35 80 Q10 120 30 150 Q50 140 60 100" fill="#8D6E63" stroke="#5D4037" stroke-width="5"/><path d="M165 80 Q190 120 170 150 Q150 140 140 100" fill="#8D6E63" stroke="#5D4037" stroke-width="5"/><circle cx="100" cy="100" r="70" fill="#FFE0B2" stroke="#5D4037" stroke-width="5"/><circle cx="130" cy="90" r="25" fill="#FFF8E1"/><circle cx="70" cy="90" r="10" fill="#3E2723"/><circle cx="130" cy="90" r="10" fill="#3E2723"/><circle cx="73" cy="86" r="3" fill="#FFFFFF"/><circle cx="133" cy="86" r="3" fill="#FFFFFF"/><ellipse cx="100" cy="110" rx="14" ry="10" fill="#3E2723"/><path d="M100 120 L100 135" stroke="#3E2723" stroke-width="3"/><path d="M85 135 Q100 150 115 135" fill="none" stroke="#3E2723" stroke-width="3" stroke-linecap="round"/><path d="M92 145 Q100 160 108 145" fill="#FF8A80" stroke="#FF5252" stroke-width="1"/></svg>`;
+const dogHurtSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><path d="M35 80 Q10 120 30 150 Q50 140 60 100" fill="#8D6E63" stroke="#5D4037" stroke-width="5"/><path d="M165 80 Q190 120 170 150 Q150 140 140 100" fill="#8D6E63" stroke="#5D4037" stroke-width="5"/><circle cx="100" cy="100" r="70" fill="#FFE0B2" stroke="#5D4037" stroke-width="5"/><circle cx="130" cy="90" r="25" fill="#FFF8E1"/><line x1="60" y1="80" x2="80" y2="100" stroke="#3E2723" stroke-width="5" stroke-linecap="round"/><line x1="80" y1="80" x2="60" y2="100" stroke="#3E2723" stroke-width="5" stroke-linecap="round"/><line x1="120" y1="80" x2="140" y2="100" stroke="#3E2723" stroke-width="5" stroke-linecap="round"/><line x1="140" y1="80" x2="120" y2="100" stroke="#3E2723" stroke-width="5" stroke-linecap="round"/><ellipse cx="100" cy="110" rx="14" ry="10" fill="#3E2723"/><path d="M85 140 Q100 130 115 140" fill="none" stroke="#3E2723" stroke-width="3" stroke-linecap="round"/><rect x="80" y="40" width="60" height="20" rx="5" fill="#E0E0E0" stroke="#BDBDBD" stroke-width="2" transform="rotate(15 110 50)"/><line x1="105" y1="45" x2="115" y2="55" stroke="#BDBDBD" stroke-width="2" transform="rotate(15 110 50)"/><line x1="115" y1="45" x2="105" y2="55" stroke="#BDBDBD" stroke-width="2" transform="rotate(15 110 50)"/></svg>`;
+
+function createImage(svgString) {
+    const img = new Image();
+    img.src = 'data:image/svg+xml;base64,' + btoa(svgString);
+    return img;
+}
+
+class Game {
+    constructor() {
+        this.canvas = document.getElementById('gameCanvas');
+        this.ctx = this.canvas.getContext('2d');
+        
+        this.turn = 'cat'; 
+        this.gameState = 'menu'; 
+        this.wind = 0;
+        this.cameraOffsetX = 0; 
+        this.maxPower = 0; 
+        
+        // Pre-load Images
+        this.cat = { 
+            x: 50, y: 300, size: 100, hp: 100, maxHp: 100, 
+            img: createImage(catSvg), hurtImg: createImage(catHurtSvg), 
+            isHurt: false, hurtTimer: 0 
+        };
+        this.dog = { 
+            x: 300, y: 300, size: 100, hp: 100, maxHp: 100, 
+            img: createImage(dogSvg), hurtImg: createImage(dogHurtSvg), 
+            isHurt: false, hurtTimer: 0 
+        };
+        this.wall = { x: 150, y: 200, w: WALL_WIDTH, h: 100 };
+
+        this.projectiles = [];
+        this.particles = [];
+        
+        this.isCharging = false;
+        this.currentPower = 0;
+        this.chargeDir = 1; 
+        
+        this.activePower = null;
+        this.powerUps = { double: 2, bomb: 1, heal: 1 };
+
+        // Bind Buttons
+        document.getElementById('btn-double').onclick = () => this.activatePower('double');
+        document.getElementById('btn-bomb').onclick = () => this.activatePower('bomb');
+        document.getElementById('btn-heal').onclick = () => this.activatePower('heal');
+        
+        const startBtn = document.getElementById('modal-btn');
+        startBtn.onclick = () => this.startGame();
+
+        this.resize();
+        this.showIntro();
+
+        window.addEventListener('resize', () => this.resize());
+        
+        // Use only pointer events for unified input
+        this.canvas.addEventListener('pointerdown', (e) => {
+            e.preventDefault(); 
+            this.handleInputStart(e.clientX, e.clientY);
+        });
+        
+        window.addEventListener('pointerup', (e) => {
+            this.handleInputEnd();
+        });
+
+        this.loop();
+    }
+
+    resize() {
+        this.width = window.innerWidth;
+        this.height = window.innerHeight;
+        this.canvas.width = this.width;
+        this.canvas.height = this.height;
+        
+        this.groundY = this.height - Math.max(80, this.height * 0.15);
+        const margin = Math.min(this.width * 0.15, 90);
+        
+        this.cat.x = margin;
+        this.cat.y = this.groundY;
+        this.dog.x = this.width - margin;
+        this.dog.y = this.groundY;
+
+        if (this.gameState === 'menu') {
+             this.wall.h = this.height * 0.15;
+        }
+        this.wall.x = (this.width / 2) - (this.wall.w / 2);
+        this.wall.y = this.groundY - this.wall.h;
+
+        const dist = this.dog.x - this.cat.x;
+        const theta = Math.abs(FIXED_ANGLE);
+        const requiredVel = Math.sqrt( (dist * GRAVITY) / Math.sin(2 * theta) );
+        this.maxPower = requiredVel * 2;
+    }
+
+    showIntro() {
+        const header = document.getElementById('modal-header');
+        const content = document.getElementById('modal-content');
+        const btn = document.getElementById('modal-btn');
+        
+        header.innerHTML = `<h1 id="modal-title" class="game-title mb-6">Cat vs Dog</h1>`;
+        content.className = "instruction-box";
+        content.innerHTML = `
+            <div class="space-y-5 text-left">
+                <div class="flex items-center gap-4">
+                    <div class="w-12 h-12 bg-red-100 rounded-full flex items-center justify-center text-2xl border-2 border-red-300 shrink-0">👇</div>
+                    <div>
+                        <p class="font-black text-gray-800 text-lg tracking-wide">按住螢幕蓄力</p>
+                        <p class="text-sm text-gray-500 font-bold">任意位置按住不放</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-4">
+                    <div class="w-12 h-12 bg-green-100 rounded-full flex items-center justify-center text-2xl border-2 border-green-300 shrink-0">💨</div>
+                    <div>
+                        <p class="font-black text-gray-800 text-lg tracking-wide">鬆開手指發射</p>
+                        <p class="text-sm text-gray-500 font-bold">看準時機放手</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-4">
+                    <div class="w-12 h-12 bg-yellow-100 rounded-full flex items-center justify-center text-2xl border-2 border-yellow-300 shrink-0">👀</div>
+                    <div>
+                        <p class="font-black text-gray-800 text-lg tracking-wide">留意風向</p>
+                        <p class="text-sm text-gray-500 font-bold">風會影響落點</p>
+                    </div>
+                </div>
+            </div>
+        `;
+        btn.innerText = "開始戰鬥";
+        btn.onclick = () => this.startGame();
+    }
+
+    startGame() {
+        document.getElementById('modal-screen').classList.add('hidden');
+        this.cat.hp = 100;
+        this.dog.hp = 100;
+        this.updateHealthUI();
+        
+        const wallRatio = 0.1 + Math.random() * 0.1; 
+        this.wall.h = this.height * wallRatio;
+        this.wall.y = this.groundY - this.wall.h;
+
+        this.setTurn('cat');
+        this.randomizeWind();
+        this.gameState = 'aiming';
+        this.cameraOffsetX = 0; 
+        
+        this.powerUps = { double: 2, bomb: 1, heal: 1 };
+        this.activePower = null;
+        this.updatePowerUpUI();
+    }
+
+    setTurn(who) {
+        this.turn = who;
+        const msg = document.getElementById('turn-msg');
+        msg.innerText = who === 'cat' ? "你的回合！" : "狗狗的回合...";
+        msg.style.opacity = 1;
+        setTimeout(() => msg.style.opacity = 0, 1500);
+
+        this.cameraOffsetX = 0;
+
+        if (who === 'dog') {
+            this.gameState = 'ai_thinking';
+            setTimeout(() => this.aiTurn(), 1000);
+        } else {
+            this.gameState = 'aiming';
+            this.isCharging = false;
+            this.currentPower = 0;
+        }
+    }
+
+    randomizeWind() {
+        this.wind = Math.floor((Math.random() * 20) - 10);
+        this.updateWindUI();
+    }
+
+    activatePower(type) {
+        if (this.gameState !== 'aiming' || this.turn !== 'cat') return;
+        if (this.powerUps[type] <= 0) return;
+
+        if (type === 'heal') {
+            this.cat.hp = Math.min(this.cat.hp + 30, 100);
+            this.powerUps.heal--;
+            this.spawnParticle(this.cat.x, this.cat.y - 50, "❤️ +30", "red");
+            this.updateHealthUI();
+            this.updatePowerUpUI();
+            this.setTurn('dog');
+            this.randomizeWind();
+        } else {
+            if (this.activePower === type) this.activePower = null;
+            else this.activePower = type;
+            this.updatePowerUpUI();
+        }
+    }
+
+    handleInputStart(x, y) {
+        if (this.gameState !== 'aiming' || this.turn !== 'cat') return;
+        
+        // Simple check: ignore clicks in top area
+        if (y < 80) return; 
+
+        this.isCharging = true;
+        this.currentPower = 0;
+        this.chargeDir = 1;
+        
+        // Immediate visual feedback
+        this.spawnParticle(x, y, "", "rgba(255,255,255,0.5)");
+    }
+
+    handleInputEnd() {
+        if (this.isCharging) {
+            this.isCharging = false;
+            this.fireProjectile('cat');
+        }
+    }
+
+    updateCharge() {
+        if (this.isCharging) {
+            const step = this.maxPower * 0.02 * CHARGE_SPEED; 
+            this.currentPower += step * this.chargeDir;
+            if (this.currentPower >= this.maxPower) {
+                this.currentPower = this.maxPower;
+                this.chargeDir = -1;
+            } else if (this.currentPower <= 0) {
+                this.currentPower = 0;
+                this.chargeDir = 1;
+            }
+        }
+    }
+
+    fireProjectile(who) {
+        this.gameState = 'firing';
+        const origin = who === 'cat' ? this.cat : this.dog;
+        
+        let power = this.currentPower;
+        if (power < 5) power = 5; 
+
+        const angle = FIXED_ANGLE; 
+        const dir = who === 'cat' ? 1 : -1;
+        const vx = Math.cos(angle) * power * dir;
+        const vy = Math.sin(angle) * power; 
+
+        if (who === 'cat') {
+            const spawnY = origin.y - origin.size / 1.8;
+            if (this.activePower === 'double') {
+                this.spawnProjectile(origin.x, spawnY, vx, vy, who, false);
+                setTimeout(() => this.spawnProjectile(origin.x, spawnY, vx * 0.9, vy * 0.9, who, false), 200);
+                this.powerUps.double--;
+                this.activePower = null;
+            } else if (this.activePower === 'bomb') {
+                this.spawnProjectile(origin.x, spawnY, vx, vy, who, true);
+                this.powerUps.bomb--;
+                this.activePower = null;
+            } else {
+                this.spawnProjectile(origin.x, spawnY, vx, vy, who, false);
+            }
+            this.updatePowerUpUI();
+        }
+    }
+
+    spawnProjectile(x, y, vx, vy, team, isBomb) {
+        const type = team === 'cat' ? (isBomb ? '💣' : '🐟') : '🦴';
+        this.projectiles.push({
+            x: x, y: y,
+            vx: vx, vy: vy,
+            team: team,
+            type: type,
+            isBomb: isBomb,
+            active: true,
+            rotation: 0,
+            history: [] 
+        });
+    }
+
+    aiTurn() {
+        const startX = this.dog.x;
+        const startY = this.dog.y - this.dog.size / 1.8;
+        const dist = startX - this.cat.x;
+        
+        const theta = Math.abs(FIXED_ANGLE);
+        let targetPower = Math.sqrt( (dist * GRAVITY) / Math.sin(2 * theta) );
+        targetPower += this.wind * 0.5; 
+        if (Math.random() > 0.7) targetPower += (Math.random() * 6 - 3); 
+        targetPower = Math.min(targetPower, this.maxPower); 
+
+        const angle = FIXED_ANGLE;
+        const vx = Math.cos(angle) * targetPower * -1; 
+        const vy = Math.sin(angle) * targetPower;
+
+        this.spawnProjectile(startX, startY, vx, vy, 'dog', false);
+        this.gameState = 'firing';
+    }
+
+    update() {
+        this.updateCharge();
+        
+        if (this.cat.isHurt) {
+            this.cat.hurtTimer--;
+            if (this.cat.hurtTimer <= 0) this.cat.isHurt = false;
+        }
+        if (this.dog.isHurt) {
+            this.dog.hurtTimer--;
+            if (this.dog.hurtTimer <= 0) this.dog.isHurt = false;
+        }
+
+        let leadingProjectileX = 0;
+
+        for (let p of this.projectiles) {
+            if (!p.active) continue;
+
+            p.history.push({x: p.x, y: p.y});
+            if(p.history.length > 15) p.history.shift();
+
+            p.vy += GRAVITY;
+            p.vx += this.wind * 0.02; 
+
+            p.x += p.vx;
+            p.y += p.vy;
+            p.rotation += 0.15;
+            
+            if (p.x > leadingProjectileX) leadingProjectileX = p.x;
+
+            if (p.x > this.wall.x && p.x < this.wall.x + this.wall.w && p.y > this.wall.y) {
+                p.active = false;
+                this.spawnParticle(p.x, p.y, "🧱", "#ccc");
+                continue;
+            }
+            if (p.y > this.groundY) {
+                p.active = false;
+                this.spawnParticle(p.x, p.y, "💨", "#888");
+                continue;
+            }
+
+            let target = p.team === 'cat' ? this.dog : this.cat;
+            if (Math.abs(p.x - target.x) < target.size/1.8 && Math.abs(p.y - (target.y - target.size/2)) < target.size/1.8) {
+                p.active = false;
+                const dmg = p.isBomb ? 40 : 20;
+                target.hp = Math.max(0, target.hp - dmg);
+                
+                target.isHurt = true;
+                target.hurtTimer = 90; 
+
+                this.spawnParticle(target.x, target.y - target.size, `-${dmg}`, "red");
+                this.spawnParticle(p.x, p.y, "💥", "orange");
+                this.updateHealthUI();
+                if (target.hp <= 0) {
+                    this.endGame(p.team);
+                    return;
+                }
+            }
+            if (p.x < -500 || p.x > this.width + 1500 || p.y > this.height + 200) p.active = false;
+        }
+
+        if (this.gameState === 'firing' && leadingProjectileX > 0) {
+            let targetOffsetX = leadingProjectileX - this.width / 2;
+            targetOffsetX = Math.max(0, targetOffsetX);
+            this.cameraOffsetX += (targetOffsetX - this.cameraOffsetX) * 0.1;
+        }
+
+        const wasFiring = this.projectiles.length > 0;
+        this.projectiles = this.projectiles.filter(p => p.active);
+        
+        if (this.gameState === 'firing' && this.projectiles.length === 0 && !wasFiring) {
+            if (this.gameState !== 'end') {
+                setTimeout(() => {
+                    this.cameraOffsetX = 0;
+                    if(this.turn === 'cat') {
+                        this.setTurn('dog');
+                        this.randomizeWind();
+                    } else {
+                        this.setTurn('cat');
+                        this.randomizeWind();
+                    }
+                }, 1500); 
+                this.gameState = 'anim';
+            }
+        }
+
+        this.particles.forEach(p => {
+            p.y -= 1.5;
+            p.life -= 0.03;
+        });
+        this.particles = this.particles.filter(p => p.life > 0);
+    }
+
+    draw() {
+        const ctx = this.ctx;
+        ctx.clearRect(0, 0, this.width, this.height);
+
+        const gradient = ctx.createLinearGradient(0, 0, 0, this.height);
+        gradient.addColorStop(0, "#87CEEB");
+        gradient.addColorStop(1, "#E0F7FA");
+        ctx.fillStyle = gradient;
+        ctx.fillRect(0, 0, this.width, this.height);
+
+        ctx.save();
+        ctx.translate(-this.cameraOffsetX, 0);
+        
+        ctx.fillStyle = '#4ade80';
+        ctx.fillRect(-500, this.groundY, this.width + 2000, this.height - this.groundY);
+        ctx.fillStyle = '#22c55e';
+        ctx.fillRect(-500, this.groundY, this.width + 2000, 15);
+
+        ctx.fillStyle = '#A0522D';
+        ctx.fillRect(this.wall.x, this.wall.y, this.wall.w, this.wall.h);
+        ctx.strokeStyle = '#5D4037';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(this.wall.x, this.wall.y, this.wall.w, this.wall.h);
+        ctx.beginPath();
+        ctx.moveTo(this.wall.x + 5, this.wall.y);
+        ctx.lineTo(this.wall.x + 5, this.wall.y + this.wall.h);
+        ctx.moveTo(this.wall.x + 15, this.wall.y);
+        ctx.lineTo(this.wall.x + 15, this.wall.y + this.wall.h);
+        ctx.stroke();
+
+        let catShakeX = 0;
+        let catShakeY = 0;
+        if (this.cat.isHurt) {
+            catShakeX = (Math.random() - 0.5) * 15;
+            catShakeY = (Math.random() - 0.5) * 15;
+        }
+        const currentCatSvg = this.cat.isHurt ? this.cat.hurtImg : this.cat.img;
+        
+        ctx.save();
+        ctx.translate(this.cat.x + catShakeX, this.cat.y + catShakeY);
+        ctx.drawImage(currentCatSvg, -this.cat.size / 2, -this.cat.size, this.cat.size, this.cat.size);
+        ctx.restore();
+
+        let dogShakeX = 0;
+        let dogShakeY = 0;
+        if (this.dog.isHurt) {
+            dogShakeX = (Math.random() - 0.5) * 15;
+            dogShakeY = (Math.random() - 0.5) * 15;
+        }
+        const currentDogSvg = this.dog.isHurt ? this.dog.hurtImg : this.dog.img;
+        
+        ctx.save();
+        ctx.translate(this.dog.x + dogShakeX, this.dog.y + dogShakeY);
+        ctx.scale(-1, 1);
+        ctx.drawImage(currentDogSvg, -this.dog.size / 2, -this.dog.size, this.dog.size, this.dog.size);
+        ctx.restore();
+
+        if ((this.isCharging || this.currentPower > 0) && this.turn === 'cat') {
+            const catCenterY = this.cat.y - this.cat.size;
+            
+            // Charge Meter
+            const gaugeR = 60;
+            const startAng = Math.PI;
+            const endAng = 0; 
+            
+            ctx.beginPath();
+            ctx.arc(this.cat.x, catCenterY, gaugeR, startAng, endAng);
+            ctx.lineWidth = 14;
+            ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+            ctx.stroke();
+            
+            // Marker Triangle
+            ctx.save();
+            ctx.translate(this.cat.x, catCenterY - gaugeR - 10); 
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(-5, -8);
+            ctx.lineTo(5, -8);
+            ctx.closePath();
+            ctx.fillStyle = 'white';
+            ctx.fill();
+            ctx.restore();
+
+            // Fill
+            const pct = this.currentPower / this.maxPower;
+            const fillEnd = startAng + (pct * Math.PI);
+            ctx.beginPath();
+            ctx.arc(this.cat.x, catCenterY, gaugeR, startAng, fillEnd);
+            ctx.lineWidth = 10;
+            const r = Math.floor(255 * pct);
+            const g = Math.floor(255 * (1-pct));
+            ctx.strokeStyle = `rgb(${r}, ${g}, 0)`;
+            ctx.stroke();
+            
+            ctx.font = "900 16px 'Fredoka One'";
+            ctx.fillStyle = "white";
+            ctx.textAlign = "center";
+            ctx.fillText("POWER", this.cat.x, catCenterY - 20);
+            ctx.fillText(Math.floor(pct * 100) + "%", this.cat.x, catCenterY);
+        }
+
+        this.projectiles.forEach(p => {
+            if (p.history.length > 1) {
+                ctx.beginPath();
+                ctx.moveTo(p.history[0].x, p.history[0].y);
+                for (let i = 1; i < p.history.length; i++) {
+                    ctx.lineTo(p.history[i].x, p.history[i].y);
+                }
+                ctx.strokeStyle = p.team === 'cat' ? 'rgba(255, 255, 255, 0.5)' : 'rgba(100, 100, 100, 0.5)';
+                ctx.lineWidth = 4;
+                ctx.stroke();
+            }
+
+            ctx.save();
+            ctx.translate(p.x, p.y);
+            ctx.rotate(p.rotation);
+            ctx.font = '30px Arial';
+            ctx.fillText(p.type, 0, 0);
+            ctx.restore();
+        });
+        
+        this.particles.forEach(p => {
+            ctx.globalAlpha = p.life;
+            ctx.fillStyle = p.color;
+            ctx.font = 'bold 26px Arial';
+            ctx.fillText(p.text, p.x, p.y);
+        });
+        ctx.globalAlpha = 1;
+
+        // Tap indicator
+        if(this.isCharging) {
+             ctx.beginPath();
+             ctx.arc(this.mousePos?.x || 0, this.mousePos?.y || 0, 20, 0, Math.PI*2);
+             ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
+             ctx.fill();
+        }
+
+        ctx.restore();
+    }
+
+    endGame(winner) {
+        this.gameState = 'end';
+        const modal = document.getElementById('modal-screen');
+        const header = document.getElementById('modal-header');
+        const content = document.getElementById('modal-content');
+        const btn = document.getElementById('modal-btn');
+        
+        if(!modal || !header || !content || !btn) return;
+
+        modal.classList.remove('hidden');
+        content.innerHTML = "";
+        
+        const titleText = winner === 'cat' ? "🎉 你贏了！" : "🤕 你輸了...";
+        const titleClass = winner === 'cat' ? "win-title mb-6" : "lose-title mb-6";
+        
+        header.innerHTML = `<h1 id="modal-title" class="${titleClass}">${titleText}</h1>`;
+        
+        btn.innerText = "再玩一次";
+        btn.onclick = () => this.startGame(); // Re-bind for replay
+    }
+
+    loop() {
+        this.update();
+        this.draw();
+        requestAnimationFrame(() => this.loop());
+    }
+}
+
+// Attach to window to ensure scope availability
+window.game = null;
+window.onload = function() {
+    window.game = new Game();
+};
+
+</script>
+</body>
+</html>
